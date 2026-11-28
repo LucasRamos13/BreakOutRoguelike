@@ -1,0 +1,14 @@
+# Build output
+*.exe
+*.o
+*.obj
+/game
+
+# Runtime data created by the game
+highscores.bin
+settings.txt
+Current_save.txt
+
+# Editor files
+*.code-workspace
+.vscode/

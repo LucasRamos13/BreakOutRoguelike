@@ -1,21 +1,12 @@
 /*******************************************************************************************
 *
-*   raylib [core] example - Basic 3d example
+*   BreakOut Roguelike
 *
-*   Welcome to raylib!
+*   Breakout with roguelike progression, written in C with raylib.
+*   Level layouts are loaded from resources/Stages/, the top 5 scores are kept in
+*   highscores.bin and the user settings in settings.txt (both created at runtime).
 *
-*   To compile example, just press F5.
-*   Note that compiled executable is placed in the same folder as .c file
-*
-*   You can find all basic examples on C:\raylib\raylib\examples folder or
-*   raylib official webpage: www.raylib.com
-*
-*   Enjoy using raylib. :)
-*
-*   This example has been created using raylib 1.0 (www.raylib.com)
-*   raylib is licensed under an unmodified zlib/libpng license (View raylib.h for details)
-*
-*   Copyright (c) 2013-2022 Ramon Santamaria (@raysan5)
+*   raylib is licensed under an unmodified zlib/libpng license (see raylib.h).
 *
 ********************************************************************************************/
 
@@ -24,6 +15,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <stdio.h>
+#include <string.h>
 
 #if defined(PLATFORM_WEB)
     #include <emscripten/emscripten.h> //Something native to raylib, creatde automatically in the blank project
@@ -85,7 +77,9 @@ char      settings[5] = "20110"      ;
 int       ScreenRes=2, MouseCtrl=0, BgMusic=1, BreakSounds=1, Fullscreen=0;
 int       Map_Vector[10] = {2, 3, 3, 1, 3, 3, 2, 3, 1, 3}; //(map going left-up to down-right): (0 = battle icon) (1 = loot icon) (2 = random icon) (3 = star icon)
 char      Current_Game_Matrix[MAX_LINES+1][MAX_COLUMN+1];
-TIPO_SCORE highscores[6]             ;
+#define HIGHSCORE_COUNT 5
+#define HIGHSCORES_FILE "highscores.bin"
+TIPO_SCORE highscores[HIGHSCORE_COUNT];
 char      name[MAX_INPUT_CHARS+1]    ;      // Name input + '/0'
 int       letterCount = 0            ;      // counter for name input
 
@@ -125,6 +119,8 @@ static void Next_matrix      (int map_position);         // Generates a new matr
 static void Save_Settings    (char ScreenRes, char MouseCtrl, char BgMusic, char BreakSounds, char Fullscreen);   // Save all settings in settings file
 static int  Check_Button     (Rectangle current_button); // Check ball and mouse collision of specified button or rectangle (MENU-ONLU, as we don't want the in-game blocks to be destroyed by clicking)
 static void Load_Highscores  (TIPO_SCORE arr[]);         // Load Highscores from archive
+static void Insert_Highscore (TIPO_SCORE arr[], const char *name, int score); // Insert a score keeping the table sorted
+static void Save_Highscores  (const TIPO_SCORE arr[]);   // Save Highscores to archive
 static void Block_Effects    (int block_code);           // Verify and execute special block effects depending on map
 
 //----------------------------------------------------------------------------------
@@ -309,9 +305,9 @@ void Draw_Main_Menu(){
     //Technical stuff, maybe remove later? dunno. Draws fps and ball coordinates
     DrawRectangleLinesEx(Game_Box, 5, BLACK);
     DrawFPS(10, 10)                         ;
-    char temp[5], temp2[5]                  ;
-    itoa(ball_position.x,temp,10)           ;
-    itoa(ball_position.y,temp2,10)          ;
+    char temp[16], temp2[16]                ;
+    snprintf(temp,  sizeof(temp),  "%d", (int)ball_position.x);
+    snprintf(temp2, sizeof(temp2), "%d", (int)ball_position.y);
     DrawText(temp,  150, 10, 25, BLUE)      ;
     DrawText(",",   190, 10, 25, BLUE)      ;
     DrawText(temp2, 200, 10, 25, BLUE)      ;
@@ -784,7 +780,7 @@ void Draw_Game(){
     //status:
     int hud_x_offset  = 5;
     int hud_y_offset  = 5;
-    char auxC[1] = "p";
+    char auxC[16] = "p"; // big enough for any int (was 1 byte: itoa overflowed it)
     int i, j;
 
     //Constants for easier edit
@@ -822,12 +818,12 @@ void Draw_Game(){
         }
     }
     //Draws current level
-    itoa(current_level, auxC, 10);
+    snprintf(auxC, sizeof(auxC), "%d", current_level);
     DrawText("Level ", screen_width-screen_width/12, 10, (int)screen_width/50, RAYWHITE);
     DrawText(auxC, screen_width-screen_width/50, 10, (int)screen_width/50, RAYWHITE);
 
     //Draws score at middle of the screen
-    itoa(score, auxC, 10);
+    snprintf(auxC, sizeof(auxC), "%d", score);
     if(score>0){
         DrawText(auxC, screen_width-screen_width/2-(int)screen_width/25, 5, (int)screen_width/40, YELLOW);
     }else{
@@ -1200,46 +1196,11 @@ void Draw_Game(){
             }
             if (IsKeyPressed(KEY_ENTER) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mousePos, Confirm_button)))
             {
-                FILE *file;
                 Load_Highscores(highscores);
-                file = fopen("highscores.bin", "w");
-                int i;
                 if (letterCount > 0)
                 {
-
-                    for (i = 4; i >= 0; i--)
-                    {
-                        if (score >= highscores[i].score)
-                        {
-                            highscores[i + 1].score = highscores[i].score;
-                            strcpy(highscores[i + 1].nome, highscores[i].nome);
-                        }else if (score <= highscores[i].score)
-                        {
-                            highscores[i+1].score = score;
-                            strcpy(highscores[i+1].nome, name);
-                            break;
-                        }
-                        if (i == 0)
-                        {
-                            if (score >= highscores[i].score)
-                            {
-                                highscores[i].score = score;
-                                strcpy(highscores[i].nome, name);
-                            }
-                        }
-                        else if (score <= highscores[i].score)
-                        {
-                            highscores[i].score = score;
-                            strcpy(highscores[i].nome, name);
-                            break;
-                        }
-                    }
-                }
-                if (file)
-                {
-                    //fputs(highscores, file);
-                    fwrite(highscores, sizeof(TIPO_SCORE), 5, file);
-                    fclose(file);
+                    Insert_Highscore(highscores, name, score);
+                    Save_Highscores(highscores);
                 }
                 StopMusicStream(MusicDeath);
                 strcpy(name, "");
@@ -1314,29 +1275,55 @@ void Draw_Leaderboards(){
     DrawText(highscores[4].nome, x_offset_leaderboards+screen_width/15, (screen_height/32)*4  + (screen_height/10) * 5          , (int)screen_width/30, RAYWHITE);
 
     const int x_offset_scores = screen_width/2;
-    itoa(highscores[0].score, aux, 10);
+    snprintf(aux, sizeof(aux), "%d", highscores[0].score);
     DrawText(aux, x_offset_scores, 00                    + (screen_height/10)              , (int)screen_width/30, RAYWHITE);
-    itoa(highscores[1].score, aux, 10);
+    snprintf(aux, sizeof(aux), "%d", highscores[1].score);
     DrawText(aux, x_offset_scores, (screen_height/32)    + (screen_height/10) * 2          , (int)screen_width/30, RAYWHITE);
-    itoa(highscores[2].score, aux, 10);
+    snprintf(aux, sizeof(aux), "%d", highscores[2].score);
     DrawText(aux, x_offset_scores, (screen_height/32)*2  + (screen_height/10) * 3          , (int)screen_width/30, RAYWHITE);
-    itoa(highscores[3].score, aux, 10);
+    snprintf(aux, sizeof(aux), "%d", highscores[3].score);
     DrawText(aux, x_offset_scores, (screen_height/32)*3  + (screen_height/10) * 4          , (int)screen_width/30, RAYWHITE);
-    itoa(highscores[4].score, aux, 10);
+    snprintf(aux, sizeof(aux), "%d", highscores[4].score);
     DrawText(aux, x_offset_scores, (screen_height/32)*4  + (screen_height/10) * 5          , (int)screen_width/30, RAYWHITE);
     DrawText("Exit"                    , x_offset_leaderboards,  screen_height        - (screen_height/10)              , (int)screen_width/32, RAYWHITE);
 
 }
 //--------------------------------------------------------------------------------------------------
 
-//Load the highscores in 'highscores.bin'
+//Load the highscores from 'highscores.bin'.
+//The file holds HIGHSCORE_COUNT raw TIPO_SCORE records written with fwrite(), so it is read
+//back in binary mode with fread(). Missing or truncated files leave the remaining slots empty.
 void Load_Highscores(TIPO_SCORE arr[]){
-    FILE *file;
-    file = fopen("highscores.bin", "r");
-    if(file){
-        fgets(arr, 251, file);
-        fclose(file);
+    memset(arr, 0, sizeof(TIPO_SCORE) * HIGHSCORE_COUNT);
+    FILE *file = fopen(HIGHSCORES_FILE, "rb");
+    if (!file) return;
+    size_t count = fread(arr, sizeof(TIPO_SCORE), HIGHSCORE_COUNT, file);
+    fclose(file);
+    for (size_t i = 0; i < HIGHSCORE_COUNT; i++)
+    {
+        if (i >= count) memset(&arr[i], 0, sizeof(TIPO_SCORE));
+        arr[i].nome[sizeof(arr[i].nome) - 1] = '\0'; // never trust the file to be NUL-terminated
     }
+}
+
+//Insert a score into the (descending) table; scores that do not make the top HIGHSCORE_COUNT are dropped.
+//Ties rank above older entries, as in the original game.
+void Insert_Highscore(TIPO_SCORE arr[], const char *name, int score){
+    int pos = HIGHSCORE_COUNT;
+    while (pos > 0 && score >= arr[pos - 1].score) pos--;
+    if (pos >= HIGHSCORE_COUNT) return;
+    memmove(&arr[pos + 1], &arr[pos], sizeof(TIPO_SCORE) * (HIGHSCORE_COUNT - 1 - pos));
+    snprintf(arr[pos].nome, sizeof(arr[pos].nome), "%s", name);
+    arr[pos].score = score;
+}
+
+//Save the highscores to 'highscores.bin' in binary mode.
+void Save_Highscores(const TIPO_SCORE arr[]){
+    FILE *file = fopen(HIGHSCORES_FILE, "wb");
+    if (!file) return;
+    if (fwrite(arr, sizeof(TIPO_SCORE), HIGHSCORE_COUNT, file) != HIGHSCORE_COUNT)
+        TraceLog(LOG_WARNING, "Could not write %s", HIGHSCORES_FILE);
+    fclose(file);
 }
 //--------------------------------------------------------------------------------------------------
 
